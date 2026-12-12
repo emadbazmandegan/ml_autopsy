@@ -74,6 +74,9 @@ def test_readme_chart_and_case_study_match_actual_demo():
     assert (docs / "assets/overview.svg").read_text().strip() == overview(result)
     assert (docs / "example-report.md").read_text() == markdown(result)
     assert result.inputs.alignment == "row_id"
+    page = (docs / "demo.html").read_text(encoding="utf-8")
+    embedded = page.split('<script id="scores" type="application/json">')[1].split("</script>")[0]
+    assert json.loads(embedded) == result.rows[["Actual", "A score", "B score"]].to_dict("split")["data"]
     ElementTree.fromstring(overview(result, narrow=True))
 
 

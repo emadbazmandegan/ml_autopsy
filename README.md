@@ -2,11 +2,11 @@
 
 [![CI](https://github.com/emadbazmandegan/ml_autopsy/actions/workflows/ci.yml/badge.svg)](https://github.com/emadbazmandegan/ml_autopsy/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-31577c)](pyproject.toml)
-[![Streamlit demo](https://img.shields.io/badge/Streamlit-Open%20demo-08755f)](https://mlautopsy-grsr9d7hpt3vbetkgbs75j.streamlit.app/)
+[![Example report](https://img.shields.io/badge/Report-View%20example-08755f)](docs/example-report.md)
 
 **What did the new classifier get wrong that the old one got right?** Model Autopsy compares binary predictions on the same labeled rows. Inspect changed decisions, find groups with higher error rates and export a report without loading either model.
 
-[Open the interactive demo](https://mlautopsy-grsr9d7hpt3vbetkgbs75j.streamlit.app/) · [Read the example report](docs/example-report.md) · [See how the scores were generated](docs/methods.md)
+[Read the example report](docs/example-report.md) · [Explore the offline demo](#try-it-without-python) · [See how the scores were generated](docs/methods.md)
 
 ![At a 0.50 cutoff, the random forest fixes ten errors and introduces nine. Accuracy increases 1.1 percentage points while recall falls 36 points. Each square is an input row.](docs/assets/overview.svg)
 
@@ -26,6 +26,12 @@ All ten fixes removed false positives. All nine regressions missed actual positi
 In **Cases**, select **Regressed** to inspect the nine rows. Move the cutoff to **0.70** and compare the new counts. **Groups** shows where error rates changed, and **Diagnostics** breaks down calibration, confident mistakes and clusters. **Export** uses the current settings.
 
 The sample illustrates how to review a change. It is too small to establish which model will perform better on new data.
+
+## Try it without Python
+
+Open [the standalone demo file](docs/demo.html) on GitHub, click **Download raw file** and open the saved file in a browser. The file contains all 95 pairs of scores. Move the threshold and filter the rows to see which predictions changed. It works offline with no account or network access.
+
+The [Streamlit app](https://mlautopsy-grsr9d7hpt3vbetkgbs75j.streamlit.app/) also supports uploads, group analysis and exports. The hosted instance can take time to wake up. For a full local session, follow the steps below.
 
 ## Run locally
 

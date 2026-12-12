@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Model Autopsy · Classifier comparison</title>
+<style>
+* { box-sizing: border-box }
+:root { color-scheme: light; --ink: #11213a; --muted: #526481; --line: #dce4ee; --green: #08725e }
+body { margin: 0; background: #f5f7fb; color: var(--ink); font: 16px/1.55 system-ui, sans-serif; font-variant-numeric: tabular-nums }
+main { width: min(1100px, 94%); margin: 2.2rem auto 4rem }
+header, .bar, .controls, .filters { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+header { justify-content: space-between; margin-bottom: 22px }
+h1, h2, p { margin: 0 }
+h1 { font-size: 1.65rem; letter-spacing: -.05em }
+h1::before { content: "✣"; background: var(--ink); color: #62e6ba; padding: 4px 10px; border-radius: 12px; margin-right: 12px; font-size: 1.35rem }
+h2 { font-size: 1.18rem; letter-spacing: -.02em }
+a { color: var(--green); font-weight: 600; text-underline-offset: 3px }
+small, .muted { color: var(--muted); font-size: .88rem }
+.panel { display: grid; grid-template-columns: 1.04fr 1fr; gap: 4%; padding: 3.3%; background: linear-gradient(125deg,#0c192d,#1b304e); color: #fff; border-radius: 22px }
+.eyebrow { font-size: .78rem; color: #62e6ba; letter-spacing: .13em; font-weight: 750; text-transform: uppercase }
+#headline { font-size: clamp(1.6rem, 3.45vw, 2.6rem); letter-spacing: -.045em; line-height: 1.24; margin: .65rem 0 .4rem }
+#delta, #detail { color: #c6d1e5; font-size: .95rem }
+.map { display: grid; gap: .9rem; align-content: center }
+#cells { display: grid; grid-template-columns: repeat(19,minmax(0, 1fr)); gap: clamp(2px, .35vw, 5px) }
+.tile { border-radius: 3px; display: grid; place-items: center; aspect-ratio: 1; color: #152333; font-weight: 800; line-height: 1; font-size: clamp(.65rem, 1.25vw, 1rem) }
+.fixed { background: #62e6ba }
+.regressed { background: #ffaa7c }
+.shared { background: #baacff }
+.correct { background: #445979 }
+.dim { opacity: .17 }
+#legend { display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 30px; row-gap: .35rem; font-size: .92rem }
+#legend div { display: flex; align-items: center; gap: 8px }
+#legend b { margin-left: auto }
+i { display: inline-block; width: 12px; height: 12px; border-radius: 3px }
+table { width: 100%; border-collapse: collapse; text-align: right; font-size: .94rem }
+th, td { white-space: nowrap; padding: .68rem .84rem; border-bottom: 1px solid var(--line) }
+th { font-size: .8rem; font-weight: 650; color: var(--muted) }
+th:first-child, td:first-child { text-align: left }
+.panel table { margin-top: 1.25rem }
+.panel th, .panel td { padding: .52rem .1rem; border-color: #394965 }
+.panel th { color: #acbdd3 }
+.panel tr:last-child td { border: 0 }
+.controls { margin: 1.2rem 0 1rem; padding: 1rem 1.2rem; border: 1px solid var(--line); border-radius: 14px; background: #fff }
+label { font-weight: 650 }
+output { color: var(--green); font-size: 1.1rem; font-weight: 750; min-width: 3rem }
+input { accent-color: var(--green); min-width: 120px; flex: 1; cursor: pointer }
+button { font: inherit; font-size: .89rem; font-weight: 600; color: var(--ink); background: #fff; border: 1px solid #cbd6e4; padding: .42rem .84rem; border-radius: 8px; cursor: pointer }
+button:hover { background: #e9f6f2 }
+button[aria-pressed="true"] { background: var(--green); color: white; border-color: var(--green) }
+button:focus-visible, input:focus-visible { outline: 3px solid #3f78df; outline-offset: 3px }
+.bar { margin: 1.8rem 0 .9rem; justify-content: space-between }
+.filters { gap: 6px }
+.scroll { overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: #fff; margin: .55rem 0 1.4rem; max-height: 390px }
+.scroll th { position: sticky; top: 0; background: #eaf0f6 }
+.scroll td:nth-child(2), .scroll th:nth-child(2) { text-align: left }
+.scroll tr:hover { background: #f0f8f7 }
+@media (max-width: 810px) {
+ main { margin-top: 1rem }
+ .panel { grid-template-columns: 1fr; gap: 1.3rem; padding: 1.2rem }
+ .panel table, #legend { font-size: .81rem }
+ .panel th { font-size: .72rem }
+ .controls { gap: .55rem }
+ input { order: 4; flex-basis: 100% }
+ #reset { margin-left: auto }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Model Autopsy</h1>
+  <a href="https://github.com/emadbazmandegan/ml_autopsy">View the project on GitHub ↗</a>
+</header>
+<section class="panel" aria-label="Comparison results">
+  <div>
+    <div class="eyebrow">Adult income &nbsp; / &nbsp; Five held-out folds</div>
+    <h2 id="headline" aria-live="polite"></h2>
+    <p id="delta"></p>
+    <table aria-label="Model performance">
+      <thead><tr><th>Model</th><th>Accuracy</th><th>Recall</th><th>Errors</th></tr></thead>
+      <tbody id="metrics"></tbody>
+    </table>
+  </div>
+  <div class="map">
+    <div class="eyebrow">One square per row &nbsp; / &nbsp; Input order</div>
+    <div id="cells" aria-hidden="true"></div>
+    <div id="legend"></div>
+    <p id="detail"></p>
+  </div>
+</section>
+<div class="controls">
+  <label for="threshold">Decision threshold</label>
+  <input id="threshold" type="range" min="0" max="100" value="50">
+  <output id="cutoff" for="threshold">0.50</output>
+  <button type="button" id="reset">Reset</button>
+</div>
+<p class="muted">Scores at or above the threshold predict income above $50K. Compare logistic regression (A) with the random forest (B). Changes are in percentage points.</p>
+<div class="bar">
+  <h2>Inspect cases</h2>
+  <div class="filters" role="group" aria-label="Filter rows"></div>
+</div>
+<p class="muted" id="status" aria-live="polite"></p>
+<div class="scroll">
+  <table aria-label="Classifications by input row">
+    <thead><tr><th>Row</th><th>Outcome</th><th>Actual</th><th>A score</th><th>A decision</th><th>B score</th><th>B decision</th></tr></thead>
+    <tbody id="results"></tbody>
+  </table>
+</div>
+<p class="muted">This offline example uses 95 saved out-of-fold predictions per model. Each row was scored by models trained on the other four folds. Use fresh data to validate any chosen cutoff. <a href="https://github.com/emadbazmandegan/ml_autopsy/blob/main/docs/methods.md">Read the methods</a></p>
+<noscript>Enable JavaScript to explore the predictions in this file.</noscript>
+</main>
+<script id="scores" type="application/json">[[0,0.1894051,0.21489594],[0,0.67272073,0.57581108],[0,0.04647424,0.07110709],[0,0.522616,0.27919346],[0,0.67204187,0.48186344],[0,0.78793186,0.46124347],[0,0.0414073,0.12496001],[1,0.6973153,0.48134823],[1,0.65456801,0.39633219],[1,0.82801954,0.5825411],[1,0.93005164,0.38012348],[1,0.7258381,0.44123024],[0,0.01680341,0.04800193],[0,0.04502514,0.09195346],[1,0.12279313,0.10016388],[0,0.37357543,0.18610949],[0,0.01701667,0.076268],[0,0.04397078,0.15310558],[0,0.36498441,0.21488615],[1,0.45247586,0.2852551],[1,0.86813238,0.59463196],[0,0.02826491,0.0958198],[0,0.1925242,0.22794617],[0,0.00261186,0.23562204],[0,0.21881557,0.21971884],[1,0.71829092,0.38233382],[0,0.00899011,0.0171822],[1,0.73583044,0.49552717],[0,0.90956453,0.37093175],[0,0.13374035,0.15306365],[0,0.2345567,0.1676779],[0,0.01597213,0.01452575],[0,0.10782128,0.33632917],[1,0.69707331,0.51641492],[0,0.01138513,0.06847243],[1,0.66516074,0.51129341],[0,0.07002479,0.10634473],[0,0.0035669,0.01676769],[0,0.03184994,0.13875534],[1,0.93315749,0.61642605],[0,0.16356477,0.10405966],[0,0.06168767,0.15960817],[0,0.05892213,0.0666881],[0,0.49425052,0.31359099],[0,0.00624645,0.00756013],[1,0.89900265,0.59001965],[0,0.44308135,0.28026672],[1,0.58010105,0.48907179],[0,0.75428943,0.3734133],[0,0.01612372,0.03661309],[0,0.46767648,0.35968326],[0,0.0037121,0.0238504],[1,0.93203745,0.727926],[0,0.22976303,0.28917688],[1,0.83585075,0.54253187],[0,0.38317763,0.27894279],[1,0.8400016,0.58683046],[0,0.40800379,0.25136308],[0,0.13826388,0.10071271],[0,0.08680744,0.08928665],[0,0.0922783,0.1793891],[0,0.00029926,0.02056833],[0,0.24569708,0.16408839],[1,0.99906457,0.80298309],[0,0.14028353,0.313126],[0,0.17859934,0.48997434],[0,0.15841594,0.17611032],[0,0.00913985,0.02177632],[0,0.30442465,0.18180358],[1,0.49341229,0.34681281],[0,0.55310685,0.37899317],[0,0.704737,0.34490002],[0,0.43550433,0.32667837],[0,0.13033756,0.0806308],[0,0.12511099,0.19422022],[0,0.95132987,0.29437756],[0,0.65882596,0.44613615],[0,0.04531375,0.06613095],[1,0.68711775,0.52014358],[1,1.0,0.19853374],[0,0.02526066,0.10925191],[0,0.15529081,0.13696613],[0,0.51994592,0.3225821],[0,0.03415199,0.03875565],[1,0.58101801,0.34397333],[1,0.11924119,0.0862138],[0,0.20108708,0.39802047],[0,0.13887663,0.12842588],[0,0.07743626,0.10182599],[0,0.40858762,0.20721947],[1,0.93815182,0.63227069],[0,0.03186871,0.03492051],[0,0.45966392,0.30367498],[0,0.00759184,0.02523049],[0,0.24407641,0.21453598]]</script>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const data = JSON.parse(get("scores").textContent);
+const labels = ["Fixed", "Regressed", "Both wrong", "Both correct"];
+const colors = ["fixed", "regressed", "shared", "correct"];
+const names = ["Logistic regression", "Random forest"];
+const percent = x => (100 * x).toFixed(1) + "%";
+const points = x => (x > 0 ? "+" : "") + (100 * x).toFixed(1) + " pp";
+const cell = text => "<td>" + text + "</td>";
+const outcome = (actual, pred) => (pred === actual ? "True " : "False ") + (pred ? "positive" : "negative");
+let active = "Changed";
+
+function show() {
+  const threshold = Number(get("threshold").value) / 100;
+  get("cutoff").value = threshold.toFixed(2);
+  get("threshold").setAttribute("aria-valuetext", threshold.toFixed(2));
+  const counts = [0, 0, 0, 0];
+  const metrics = [0, 1].map(() => ({ fp: 0, fn: 0, tp: 0 }));
+  const matching = [];
+  const tiles = data.map(([actual, a, b], i) => {
+    const preds = [+ (a >= threshold), + (b >= threshold)];
+    preds.forEach((pred, j) => {
+      if (pred === 1 && actual === 0) metrics[j].fp++;
+      if (pred === 0 && actual === 1) metrics[j].fn++;
+      if (pred === 1 && actual === 1) metrics[j].tp++;
+    });
+    const wrongA = preds[0] !== actual;
+    const wrongB = preds[1] !== actual;
+    const group = wrongA ? (wrongB ? 2 : 0) : (wrongB ? 1 : 3);
+    counts[group]++;
+    const visible = active === "All" || active === labels[group] || (active === "Changed" && group < 2);
+    if (visible) {
+      const row = [i + 1, labels[group], actual, a.toFixed(4), outcome(actual, preds[0]), b.toFixed(4), outcome(actual, preds[1])];
+      matching.push("<tr>" + row.map(cell).join("") + "</tr>");
+    }
+    const mark = ["+", "−", "", ""][group];
+    return `<span title="Row ${i + 1} · ${labels[group]}" class="tile ${colors[group]} ${visible ? "" : "dim"}">${mark}</span>`;
+  });
+  const [fixed, regressed] = counts;
+  get("headline").textContent = `${fixed} fixed. ${regressed} new ${regressed === 1 ? "error" : "errors"}.`;
+  get("metrics").innerHTML = metrics.map((m, j) => {
+    m.accuracy = 1 - (m.fp + m.fn) / data.length;
+    m.recall = m.tp / (m.tp + m.fn);
+    return "<tr>" + [names[j], percent(m.accuracy), percent(m.recall), m.fp + m.fn].map(cell).join("") + "</tr>";
+  }).join("");
+  const [a, b] = metrics;
+  get("delta").textContent = `Accuracy ${points(b.accuracy-a.accuracy)}   /   Recall ${points(b.recall-a.recall)}`;
+  get("detail").textContent = `False positives  ${a.fp} → ${b.fp}     /     False negatives  ${a.fn} → ${b.fn}`;
+  get("cells").innerHTML = tiles.join("");
+  get("legend").innerHTML = labels.map((label, j) =>
+    `<div><i class="${colors[j]}"></i>${label}<b>${counts[j]}</b></div>`).join("");
+  get("results").innerHTML = matching.join("");
+  get("status").textContent = matching.length ? `Showing ${matching.length} of ${data.length} rows. Scores are rounded for display.` : "No matching cases. Try a different filter or cutoff.";
+  document.querySelectorAll(".filters button").forEach(b => b.setAttribute("aria-pressed", b.textContent === active));
+}
+
+for (const filter of ["Changed", ...labels, "All"]) {
+  const button = document.createElement("button");
+  button.textContent = filter;
+  button.addEventListener("click", () => { active = filter; show(); });
+  document.querySelector(".filters").append(button);
+}
+get("threshold").addEventListener("input", show);
+get("reset").addEventListener("click", () => {
+  active = "Changed";
+  get("threshold").value = 50;
+  show();
+});
+show();
+</script>
+</body>
+</html>

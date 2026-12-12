@@ -39,6 +39,6 @@ python -m examples.demo.render
 python -m pytest -q tests/test_workflows.py
 ```
 
-The first command rewrites the derived features and scores. The second creates the README chart and example report. The tests check which rows reached each training and prediction call, compare scores with the committed files, and verify that the chart and report match the audit.
+The first command rewrites the derived features and scores. The second creates the README chart and example report, then refreshes the scores in the offline HTML demo. The tests check which rows reached each training and prediction call, compare scores with the committed files, and verify that the chart and report match the audit.
 
 The committed files were generated with Python 3.12 and scikit-learn 1.10.0. Exact floating-point results and K-means cluster labels may vary across library versions.
