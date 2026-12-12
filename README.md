@@ -1,98 +1,88 @@
-# 🧠 Model Autopsy
-[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
-[![Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://mlautopsy-grsr9d7hpt3vbetkgbs75j.streamlit.app/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+# Model Autopsy
 
-## Why I Built This
+[![CI](https://github.com/emadbazmandegan/ml_autopsy/actions/workflows/ci.yml/badge.svg)](https://github.com/emadbazmandegan/ml_autopsy/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-31577c)](pyproject.toml)
+[![Streamlit demo](https://img.shields.io/badge/Streamlit-Open%20demo-08755f)](https://mlautopsy-grsr9d7hpt3vbetkgbs75j.streamlit.app/)
 
-I got tired of flying blind.
+**What did the new classifier get wrong that the old one got right?** Model Autopsy compares binary predictions on the same labeled rows. Inspect changed decisions, find groups with higher error rates and export a report without loading either model.
 
-You know the feeling. You train a model, you see `Accuracy: 0.94`, and you high-five your team. You deploy it. Two days later, a PM comes to your desk asking why the model is flagging every VIP user as "Fraud."
+[Open the interactive demo](https://mlautopsy-grsr9d7hpt3vbetkgbs75j.streamlit.app/) · [Read the example report](docs/example-report.md) · [See how the scores were generated](docs/methods.md)
 
-You spend the next three days writing ad-hoc Pandas scripts, grepping through logs, and manually staring at CSV rows to figure out what happened. You realize your model has a 40% error rate on users from New York who signed up on a Sunday.
+![At a 0.50 cutoff, the random forest fixes ten errors and introduces nine. Accuracy increases 1.1 percentage points while recall falls 36 points. Each square is an input row.](docs/assets/overview.svg)
 
-The global metric lied to you.
+## One more correct prediction, nine more missed positives
 
-I built **Model Autopsy** because I wanted to stop writing those throwaway debugging scripts. I wanted a tool that I could throw *any* model output at and immediately get back a report that says: "Here is exactly where you are screwing up."
+The bundled example compares logistic regression with a random forest on 95 rows from an Adult income sample. Both models use the same five held-out folds. A positive label means income above $50K.
 
-It’s not magic. It’s just the automated surgical tools I wish I had five years ago.
+| At a 0.50 cutoff | Logistic regression | Random forest |
+| --- | ---: | ---: |
+| Correct predictions | 80 / 95 | 81 / 95 |
+| False positives | 11 | 1 |
+| False negatives | 4 | 13 |
+| Recall | 84% | 48% |
 
----
+All ten fixes removed false positives. All nine regressions missed actual positives. If missed positives cost more than false alarms, the extra correct prediction can be a poor trade.
 
-## What It Actually Does
+In **Cases**, select **Regressed** to inspect the nine rows. Move the cutoff to **0.70** and compare the new counts. **Groups** shows where error rates changed, and **Diagnostics** breaks down calibration, confident mistakes and clusters. **Export** uses the current settings.
 
-This isn't some black-box "Explainable AI" magic. It's a set of hard-nosed diagnostic tools that look for patterns in your failures.
+The sample illustrates how to review a change. It is too small to establish which model will perform better on new data.
 
-### 1. It Finds the "Slices" of Death
-Instead of you guessing "Maybe it's age? Maybe it's location?", the tool brute-forces it. It scans thousands of combinations of your features to find the specific subgroups where your model is failing.
-> *Example: "Your model is great, except for 'Income < 50k' AND 'Education = Masters', where it fails 60% of the time."*
+## Run locally
 
-### 2. It Clusters Your Mistakes
-Errors rarely happen randomly. usually, there's a specific *type* of user or input that trips up your model. This tool essentially runs a clustering algorithm on just your failed predictions to group them into "Failure Profiles."
-> *Example: "Cluster 1 (30% of errors) are all users with missing phone numbers."*
-
-### 3. It Stops You From Regressing
-When you train a V2 model, the AUC might go up, but that doesn't mean it's better. V2 might fix 100 bugs from V1 but introduce 50 new ones that are way worse. The **Comparison Mode** highlights exactly which samples flipped from "Correct" to "Incorrect" so you don't accidentally ship a regression.
-
----
-
-## How to Use It
-
-I made this super simple because I hate configuring YAML files. You just need two CSVs: your **Dataset** (features) and your **Predictions** (what the model said).
-
-### The "I just want to click buttons" way
-[**👉 Try the Live Demo**](https://mlautopsy-grsr9d7hpt3vbetkgbs75j.streamlit.app/) (No installation required)
-
-Or run it locally on your machine. No data leaves your laptop.
+Use Python 3.11 or later. The example ships with the package and works offline after installation.
 
 ```bash
 git clone https://github.com/emadbazmandegan/ml_autopsy.git
 cd ml_autopsy
-pip install -r requirements.txt
-
-# Launches the web interface
-streamlit run ui/app.py
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+ml-autopsy serve
 ```
 
-### The "I have a CI pipeline" way
-I also built a CLI so you can run this as a check in your build process.
+Open [localhost:8501](http://127.0.0.1:8501). For a terminal-only walkthrough, run `ml-autopsy demo`. It writes `report.md`, `report.json` and `results_index.json` to `demo_report/`.
+
+## Audit your own predictions
+
+Choose **Load CSVs** in the dashboard, or use the same inputs on the command line.
+
+| File | Contents |
+| --- | --- |
+| Features | One row per example, with the fields you want to investigate. |
+| Predictions A | `y_score` for the probability of class 1, `y_pred` for a hard label, or both. |
+| Predictions B | Optional second model with the same layout and row order. |
+| Labels | Optional when `y_true` is already in the features or predictions. Labels must be 0 or 1. |
+
+Include a unique `row_id` in every file for an order check. Otherwise the tool can only verify row counts and matching labels where available. Scores take precedence over hard labels. A score equal to the cutoff predicts 1.
 
 ```bash
-pip install -e .
-
-# Runs the autopsy and spits out a markdown report
-ml-autopsy audit -d data.csv -p preds.csv -o report/
+ml-autopsy audit \
+  --dataset examples/demo/adult_features.csv \
+  --predictions examples/demo/adult_predictions.csv \
+  --challenger examples/demo/adult_predictions_rf.csv \
+  --threshold 0.50 --min-support 10 --format both \
+  --output-dir autopsy_report
 ```
 
-### "My columns are named weirdly"
-That's fine. I added a bunch of heuristics to figure it out. If your ID column is named `customer_id` or `ImageID` or `foo`, it'll probably find it. If your target is `ground_truth` or `y_true`, it'll find it. You don't need to rename your columns to fit my tool.
+Omit `--challenger` for one model. Use `ml-autopsy validate` with the same input flags to check a dataset first. The [usage guide](docs/usage.md) covers the CSV schema, local HTTP API and report formats.
 
----
+**Private data** should stay on a machine you control. The hosted demo sends uploaded files to the Streamlit server. Reports can include feature names and group values.
 
-## Under the Hood
+## Architecture
 
-This is built on the stack you already know: **Python, Pandas, Scikit-Learn, and Streamlit**.
+![Streamlit, the CLI and FastAPI share validation, thresholding and error analysis. Outputs include row-level charts, Markdown and JSON.](docs/assets/architecture.svg)
 
-There are about **150+ tests** covering the logic because I don't trust code that isn't tested, especially code that is supposed to be checking *other* code.
+[Input checks](engine/ingest.py) build one aligned dataset. The [audit engine](engine/audit.py) derives predictions at the selected cutoff, measures each model and records the paired outcome of every row. The [report writer](engine/report.py) and [dashboard](ui/app.py) consume the same result. The dashboard runs without an API server.
 
-If you find a bug, open an issue. If you want to add a new way to find errors, send a PR. I'm actively using this for my own projects, so I'll probably see it.
+## Development
 
----
+```bash
+python -m pip install -e ".[dev]"
+ruff check .
+ruff format --check .
+python -m pytest -q
+```
 
-**Stop shipping black boxes.**
+[CI](.github/workflows/ci.yml) tests Python 3.11, 3.12 and 3.13. It checks the rendered example against the audit, exercises Streamlit and FastAPI, and runs the installed CLI in a clean directory.
 
-
----
-
-## 🤝 Join the Surgical Team
-This is an open-source movement to bring transparency to AI. We welcome:
-- 🐛 Bug reports & diagnostic improvements
-- 🧪 New slice discovery algorithms
-- 🎨 UI/UX enhancements
-
-Check out our [Contribution Guidelines](CONTRIBUTING.md) to get started.
-
----
-
-**Don't just retrain. Understand.**  
-Built with ❤️ for the reliable AI community.
+The [example](examples/demo/) adapts the [Adult dataset](https://archive.ics.uci.edu/dataset/2/adult) by Barry Becker and Ronny Kohavi. See [methodology and limitations](docs/methods.md) for preprocessing, evaluation and reproduction steps.

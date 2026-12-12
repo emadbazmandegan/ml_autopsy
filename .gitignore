@@ -84,3 +84,9 @@ venv.bak/
 # Logs
 *.log
 public_release/
+
+# Local analysis and tooling
+/autopsy_report/
+/demo_report/
+.ruff_cache/
+.streamlit/secrets.toml

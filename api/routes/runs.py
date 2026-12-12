@@ -1,172 +1,98 @@
-"""
-Runs API Routes
-Endpoints for creating and managing autopsy runs
-"""
-import uuid
-import os
-import json
-from pathlib import Path
-from typing import Optional
-from datetime import datetime
+"""In-process runs for local use. Only the reports and status persist on disk."""
 
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException
+import re
+import uuid
+from pathlib import Path
+from typing import Literal
+
+from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from engine.audit import audit
+from engine.ingest import Inputs, load_inputs
+from engine.report import write_bundle
+from engine.validate import ValidationError
+
 router = APIRouter()
-
-# Base directory for runs
 RUNS_DIR = Path("runs")
-
-# Maximum file size (10MB)
-MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB in bytes
-
-
-class RunConfig(BaseModel):
-    """Configuration for an autopsy run"""
-    run_id: str
-    created_at: str
-    threshold: float = 0.5
-    task_type: Optional[str] = None
+MAX_FILE_SIZE = 10 * 1024 * 1024
 
 
 class RunStatus(BaseModel):
-    """Status of an autopsy run"""
     run_id: str
-    status: str  # pending, processing, completed, failed
-    message: Optional[str] = None
+    status: Literal["pending", "processing", "completed", "failed"]
+    message: str | None = None
 
 
-def validate_file_size(content: bytes, filename: str) -> None:
-    """Validate file size is within limits."""
+def _read(file: UploadFile | None):
+    if file is None:
+        return None
+    content = file.file.read(MAX_FILE_SIZE + 1)
     if len(content) > MAX_FILE_SIZE:
-        size_mb = len(content) / (1024 * 1024)
-        raise HTTPException(
-            status_code=413,
-            detail=f"File '{filename}' is too large ({size_mb:.1f}MB). Maximum allowed size is 10MB."
-        )
+        raise HTTPException(413, "File too large. Upload at most 10 MiB per file.")
+    return content
 
 
-def validate_csv_content(content: bytes, filename: str) -> None:
-    """Validate that content is valid CSV."""
+def _save_status(folder: Path, status: str, message=None):
+    record = RunStatus(run_id=folder.name, status=status, message=message)
+    temp = folder / "status.tmp"
+    temp.write_text(record.model_dump_json(), encoding="utf-8")
+    temp.replace(folder / "status.json")
+    return record
+
+
+def _process(folder: Path, inputs: Inputs, threshold: float, min_support: int):
+    _save_status(folder, "processing")
     try:
-        # Try to decode as text
-        text = content.decode('utf-8')
-        if not text.strip():
-            raise HTTPException(
-                status_code=400,
-                detail=f"File '{filename}' is empty."
-            )
-        # Check for basic CSV structure
-        lines = text.strip().split('\n')
-        if len(lines) < 2:
-            raise HTTPException(
-                status_code=400,
-                detail=f"File '{filename}' must have a header and at least one data row."
-            )
-    except UnicodeDecodeError:
-        raise HTTPException(
-            status_code=400,
-            detail=f"File '{filename}' is not a valid CSV file. Please ensure it's UTF-8 encoded."
-        )
+        write_bundle(audit(inputs, threshold, min_support), folder, run_id=folder.name)
+    except Exception:
+        # Do not include uploaded values or local paths in the HTTP response.
+        _save_status(folder, "failed", "Analysis failed. Verify the input and retry locally.")
+    else:
+        _save_status(folder, "completed")
 
 
-@router.post("/", response_model=RunStatus)
-async def create_run(
-    dataset: UploadFile = File(..., description="Dataset CSV with features"),
-    predictions: UploadFile = File(..., description="Predictions CSV (y_pred or y_score)"),
-    labels: Optional[UploadFile] = File(None, description="Labels CSV (if not in dataset)"),
-    threshold: float = Form(0.5, description="Classification threshold for y_score"),
-):
-    """
-    Create a new autopsy run.
-    
-    Uploads dataset, predictions, and optionally labels.
-    Returns run_id for status tracking.
-    """
-    # Generate unique run ID
-    run_id = str(uuid.uuid4())[:8]
-    run_dir = RUNS_DIR / run_id
-    input_dir = run_dir / "input"
-    
+@router.post("/")
+def create_run(
+    background: BackgroundTasks,
+    dataset: UploadFile,
+    predictions: UploadFile,
+    labels: UploadFile | None = None,
+    challenger: UploadFile | None = None,
+    threshold: float = Form(0.5, ge=0, le=1, allow_inf_nan=False),
+    min_support: int = Form(10, ge=1),
+) -> RunStatus:
+    """Validate CSVs and schedule a single-model audit or a paired comparison."""
     try:
-        # Read and validate files
-        dataset_content = await dataset.read()
-        validate_file_size(dataset_content, dataset.filename)
-        validate_csv_content(dataset_content, dataset.filename)
-        
-        predictions_content = await predictions.read()
-        validate_file_size(predictions_content, predictions.filename)
-        validate_csv_content(predictions_content, predictions.filename)
-        
-        labels_content = None
-        if labels:
-            labels_content = await labels.read()
-            validate_file_size(labels_content, labels.filename)
-            validate_csv_content(labels_content, labels.filename)
-        
-        # Create run directories
-        input_dir.mkdir(parents=True, exist_ok=True)
-        (run_dir / "intermediate").mkdir(exist_ok=True)
-        (run_dir / "output").mkdir(exist_ok=True)
-        (run_dir / "plots").mkdir(exist_ok=True)
-        (run_dir / "report").mkdir(exist_ok=True)
-        
-        # Save uploaded files
-        dataset_path = input_dir / "dataset.csv"
-        predictions_path = input_dir / "predictions.csv"
-        
-        with open(dataset_path, "wb") as f:
-            f.write(dataset_content)
-            
-        with open(predictions_path, "wb") as f:
-            f.write(predictions_content)
-            
-        if labels_content:
-            labels_path = input_dir / "labels.csv"
-            with open(labels_path, "wb") as f:
-                f.write(labels_content)
-        
-        # Save run config
-        config = RunConfig(
-            run_id=run_id,
-            created_at=datetime.utcnow().isoformat(),
-            threshold=threshold,
-        )
-        
-        config_path = run_dir / "config.json"
-        with open(config_path, "w") as f:
-            json.dump(config.model_dump(), f, indent=2)
-        
-        return RunStatus(
-            run_id=run_id,
-            status="pending",
-            message="Run created successfully. Analysis will begin shortly."
-        )
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=500, 
-            detail=f"An unexpected error occurred. Please try again or contact support."
-        )
+        inputs = load_inputs(_read(dataset), _read(predictions), _read(labels), _read(challenger))
+    except ValidationError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    folder = RUNS_DIR / uuid.uuid4().hex[:8]
+    try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=False)
+    except FileExistsError as exc:
+        raise HTTPException(503, "Run ID in use. Retry the upload.") from exc
+    record = _save_status(folder, "pending")
+    background.add_task(_process, folder, inputs, threshold, min_support)
+    return record
 
 
-@router.get("/{run_id}/status", response_model=RunStatus)
-async def get_run_status(run_id: str):
-    """Get the status of an autopsy run"""
-    run_dir = RUNS_DIR / run_id
-    
-    if not run_dir.exists():
-        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
-    
-    # Check for completion markers
-    config_path = run_dir / "config.json"
-    if not config_path.exists():
-        return RunStatus(run_id=run_id, status="failed", message="Missing config")
-    
-    canonical_path = run_dir / "intermediate" / "canonical.parquet"
-    if canonical_path.exists():
-        return RunStatus(run_id=run_id, status="completed")
-    
-    return RunStatus(run_id=run_id, status="pending")
+@router.get("/{run_id}/status")
+def get_run_status(run_id: str) -> RunStatus:
+    """Check whether the report has been written."""
+    path = RUNS_DIR / run_id / "status.json"
+    if not re.fullmatch(r"[0-9a-f]{8}", run_id) or not path.is_file():
+        raise HTTPException(404, "Run not found.")
+    return RunStatus.model_validate_json(path.read_bytes())
+
+
+@router.get("/{run_id}/report")
+def get_report(run_id: str, format: Literal["json", "markdown"] = "json"):
+    """Download a completed report in JSON or Markdown."""
+    if get_run_status(run_id).status != "completed":
+        raise HTTPException(409, "This run has no completed report.")
+    filename, mime = (
+        ("report.json", "application/json") if format == "json" else ("report.md", "text/markdown")
+    )
+    return FileResponse(RUNS_DIR / run_id / filename, media_type=mime, filename=filename)

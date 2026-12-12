@@ -1,1 +1,3 @@
-"""Engine Package - Analysis Engine for Model Autopsy"""
+"""Binary model diagnostics."""
+
+__version__ = "0.2.0"

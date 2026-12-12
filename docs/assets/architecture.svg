@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 254" width="1080" height="254" role="img" aria-labelledby="title description">
+  <title id="title">Model Autopsy architecture</title>
+  <desc id="description">The Streamlit dashboard, command line and FastAPI server all pass CSVs to the same input checks and binary audit engine. The results drive the visualizations, Markdown reports and JSON summaries.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#7992aa"/></marker>
+  </defs>
+  <rect width="1080" height="254" rx="20" fill="#F1F5F9"/>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Arial, sans-serif">
+    <g fill="#405574" font-size="13" letter-spacing="1.8" font-weight="700">
+      <text x="28" y="36">INTERFACES</text>
+      <text x="813" y="36">RESULTS</text>
+    </g>
+    <g fill="#fff" stroke="#D6E1EB">
+      <rect x="28" y="54" width="239" height="48" rx="10"/>
+      <rect x="28" y="117" width="239" height="48" rx="10"/>
+      <rect x="28" y="180" width="239" height="48" rx="10"/>
+      <rect x="813" y="54" width="239" height="48" rx="10"/>
+      <rect x="813" y="117" width="239" height="48" rx="10"/>
+      <rect x="813" y="180" width="239" height="48" rx="10"/>
+    </g>
+    <g fill="none" stroke="#7992aa" stroke-width="2">
+      <path d="M267 78H285Q298 78 298 92V190Q298 204 285 204H267"/>
+      <path d="M267 141H332" marker-end="url(#arrow)"/>
+      <path d="M744 141H804" marker-end="url(#arrow)"/>
+      <path d="M778 141V93Q778 78 792 78H804" marker-end="url(#arrow)"/>
+      <path d="M778 141V189Q778 204 792 204H804" marker-end="url(#arrow)"/>
+    </g>
+    <g fill="#182B46" font-size="17" font-weight="600">
+      <text x="51" y="84">Streamlit dashboard</text>
+      <text x="51" y="147">Command line</text>
+      <text x="51" y="210">FastAPI server</text>
+      <text x="836" y="84">Charts and cases</text>
+      <text x="836" y="147">Markdown report</text>
+      <text x="836" y="210">JSON summary</text>
+    </g>
+    <rect x="342" y="24" width="402" height="204" rx="16" fill="#11213A"/>
+    <text x="369" y="58" font-size="13" fill="#62E6BA" font-weight="700" letter-spacing="1.8">SHARED PYTHON ENGINE</text>
+    <path stroke="#354765" d="M369 77H714 M369 122H714 M369 166H714"/>
+    <g fill="#62E6BA" font-size="15" font-weight="700">
+      <text x="369" y="106">01</text><text x="369" y="150">02</text><text x="369" y="194">03</text>
+    </g>
+    <g fill="#F7FAFF" font-size="17">
+      <text x="410" y="106">Check labels, scores and row IDs</text>
+      <text x="410" y="150">Apply the threshold to both models</text>
+      <text x="410" y="194">Compare errors, groups and clusters</text>
+    </g>
+  </g>
+</svg>
